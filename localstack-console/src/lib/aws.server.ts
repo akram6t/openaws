@@ -65,8 +65,12 @@ export async function getClient(service: string, conn: Connection) {
   if (cached) return cached;
   const mod = await getModule(service);
   const Ctor = mod[LOADERS[service].client];
+  // S3 Control endpoint rules put "{AccountId}." in front of the host, which breaks IP endpoints (127.0.0.1)
+  // and can't resolve locally. Give the SDK a placeholder host and put the real one back on the wire.
+  const realUrl = new URL(conn.endpoint);
+  const sdkEndpoint = service === "s3control" ? `${realUrl.protocol}//s3control.openaws.internal${realUrl.port ? ":" + realUrl.port : ""}${realUrl.pathname.replace(/\/$/, "")}` : conn.endpoint;
   const client = new Ctor({
-    endpoint: conn.endpoint,
+    endpoint: sdkEndpoint,
     region: conn.region,
     credentials: { accessKeyId: conn.accessKeyId, secretAccessKey: conn.secretAccessKey },
     forcePathStyle: service === "s3" ? true : undefined,
@@ -76,12 +80,13 @@ export async function getClient(service: string, conn: Connection) {
     requestHandler: new NodeHttpHandler({ connectionTimeout: 5000, requestTimeout: 60000 }),
   });
   if (service === "s3control") {
-    // S3 Control endpoint rules put "{AccountId}." in front of the host; local endpoints can't resolve that.
     client.middlewareStack.add(
       (next: any) => async (args: any) => {
         const req = args.request;
-        if (req?.hostname) req.hostname = req.hostname.replace(/^\d{12}\./, "");
-        if (req?.headers?.host) req.headers.host = req.headers.host.replace(/^\d{12}\./, "");
+        if (req) {
+          req.hostname = realUrl.hostname;
+          if (req.headers?.host) req.headers.host = realUrl.host;
+        }
         return next(args);
       },
       { step: "finalizeRequest", name: "openawsStripAccountHost", priority: "low" },

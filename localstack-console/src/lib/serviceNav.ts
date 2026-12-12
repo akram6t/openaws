@@ -29,7 +29,16 @@ export const SERVICE_NAVS: ServiceNav[] = [
   { title: "Step Functions", home: "/stepfunctions", prefix: "/stepfunctions", sections: [{ links: [{ label: "State machines", href: "/stepfunctions" }] }] },
   { title: "CloudFormation", home: "/cloudformation", prefix: "/cloudformation", sections: [{ links: [{ label: "Stacks", href: "/cloudformation" }] }] },
   { title: "API Gateway", home: "/apigateway", prefix: "/apigateway", sections: [{ links: [{ label: "APIs", href: "/apigateway" }] }] },
-  { title: "EC2", home: "/ec2", prefix: "/ec2", sections: [{ title: "Instances", links: [{ label: "Instances and networking", href: "/ec2" }] }] },
+  {
+    title: "EC2", home: "/ec2", prefix: "/ec2",
+    sections: [
+      { title: "Instances", links: [{ label: "Instances", href: "/ec2?tab=instances" }, { label: "Launch instance", href: "/ec2/launch" }] },
+      { title: "Images", links: [{ label: "AMIs", href: "/ec2?tab=amis" }] },
+      { title: "Elastic Block Store", links: [{ label: "Volumes", href: "/ec2?tab=volumes" }] },
+      { title: "Network & Security", links: [{ label: "Security Groups", href: "/ec2?tab=sgs" }, { label: "Key Pairs", href: "/ec2?tab=keys" }] },
+      { title: "Virtual private cloud", links: [{ label: "Your VPCs", href: "/ec2?tab=vpcs" }, { label: "Subnets", href: "/ec2?tab=subnets" }] },
+    ],
+  },
 ];
 
 export function navFor(pathname: string): ServiceNav | undefined {

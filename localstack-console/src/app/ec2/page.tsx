@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAws } from "@/lib/connection";
 import { Alert, Breadcrumbs, Button, DataTable, Field, Input, JsonView, Modal, PageHeader, Select, StatusText, Tabs, useToast } from "@/components/ui";
 import { fmtDate } from "@/lib/util";
@@ -8,9 +9,17 @@ import { fmtDate } from "@/lib/util";
 const nameTag = (r: any) => r.Tags?.find((t: any) => t.Key === "Name")?.Value ?? "-";
 
 export default function Ec2Page() {
+  return <Suspense><Ec2Console /></Suspense>;
+}
+
+function Ec2Console() {
   const aws = useAws();
   const toast = useToast();
-  const [tab, setTab] = useState("instances");
+  const router = useRouter();
+  const params = useSearchParams();
+  const [tab, setTabState] = useState(params.get("tab") || "instances");
+  useEffect(() => { const t = params.get("tab"); if (t && t !== tab) setTabState(t); }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setTab = (t: string) => { setTabState(t); router.replace(`/ec2?tab=${t}`); };
   const [rows, setRows] = useState<any[]>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<any>();
@@ -30,6 +39,7 @@ export default function Ec2Page() {
       if (tab === "subnets") setRows((await aws("ec2", "DescribeSubnets", {})).Subnets ?? []);
       if (tab === "sgs") setRows((await aws("ec2", "DescribeSecurityGroups", {})).SecurityGroups ?? []);
       if (tab === "keys") setRows((await aws("ec2", "DescribeKeyPairs", {})).KeyPairs ?? []);
+      if (tab === "amis") setRows(((await aws("ec2", "DescribeImages", {})).Images ?? []).slice(0, 500));
       if (tab === "volumes") setRows((await aws("ec2", "DescribeVolumes", {})).Volumes ?? []);
       setError(null);
     } catch (e) { setError(e); } finally { setLoading(false); }
@@ -41,7 +51,7 @@ export default function Ec2Page() {
   }, [launch, aws]);
   useEffect(() => { aws("ec2", "DescribeVpcs", {}).then((d) => setVpcs(d.Vpcs ?? [])).catch(() => {}); }, [aws, rows]);
 
-  const idKey: Record<string, string> = { instances: "InstanceId", vpcs: "VpcId", subnets: "SubnetId", sgs: "GroupId", keys: "KeyName", volumes: "VolumeId" };
+  const idKey: Record<string, string> = { instances: "InstanceId", vpcs: "VpcId", subnets: "SubnetId", sgs: "GroupId", keys: "KeyName", volumes: "VolumeId", amis: "ImageId" };
   const act = async (op: string, extra: any = {}) => { try { await aws("ec2", op, { InstanceIds: sel, ...extra }); toast.success(`${op} sent`); setTimeout(load, 800); } catch (e) { toast.error(e); } };
   const cols: Record<string, any[]> = {
     instances: [
@@ -50,13 +60,17 @@ export default function Ec2Page() {
       { key: "State.Name", header: "State", render: (r: any) => <StatusText status={r.State?.Name} /> },
       { key: "InstanceType", header: "Type" },
       { key: "ImageId", header: "AMI" },
+      { key: "Placement.AvailabilityZone", header: "Availability Zone", render: (r: any) => r.Placement?.AvailabilityZone ?? "-" },
+      { key: "PublicIpAddress", header: "Public IPv4", render: (r: any) => r.PublicIpAddress ?? "-" },
       { key: "PrivateIpAddress", header: "Private IP" },
+      { key: "KeyName", header: "Key name", render: (r: any) => r.KeyName ?? "-" },
       { key: "LaunchTime", header: "Launched", render: (r: any) => fmtDate(r.LaunchTime) },
     ],
     vpcs: [{ key: "name", header: "Name", render: nameTag }, { key: "VpcId", header: "VPC ID" }, { key: "CidrBlock", header: "CIDR" }, { key: "State", header: "State" }, { key: "IsDefault", header: "Default" }],
     subnets: [{ key: "name", header: "Name", render: nameTag }, { key: "SubnetId", header: "Subnet ID" }, { key: "VpcId", header: "VPC" }, { key: "CidrBlock", header: "CIDR" }, { key: "AvailabilityZone", header: "AZ" }, { key: "AvailableIpAddressCount", header: "Free IPs" }],
     sgs: [{ key: "GroupName", header: "Name" }, { key: "GroupId", header: "ID" }, { key: "VpcId", header: "VPC" }, { key: "Description", header: "Description" }, { key: "rules", header: "Inbound rules", render: (r: any) => r.IpPermissions?.length ?? 0 }],
     keys: [{ key: "KeyName", header: "Name" }, { key: "KeyPairId", header: "ID" }, { key: "KeyFingerprint", header: "Fingerprint" }],
+    amis: [{ key: "Name", header: "AMI name" }, { key: "ImageId", header: "AMI ID" }, { key: "Architecture", header: "Architecture" }, { key: "PlatformDetails", header: "Platform" }, { key: "RootDeviceType", header: "Root device type" }, { key: "Public", header: "Visibility", render: (r: any) => (r.Public ? "Public" : "Private") }, { key: "OwnerId", header: "Owner" }],
     volumes: [{ key: "VolumeId", header: "Volume ID" }, { key: "Size", header: "Size (GiB)" }, { key: "VolumeType", header: "Type" }, { key: "State", header: "State" }, { key: "AvailabilityZone", header: "AZ" }],
   };
   const actions: Record<string, React.ReactNode> = {
@@ -65,7 +79,7 @@ export default function Ec2Page() {
       <Button disabled={!sel.length} onClick={() => act("StopInstances")}>Stop</Button>
       <Button disabled={!sel.length} onClick={() => act("RebootInstances")}>Reboot</Button>
       <Button disabled={!sel.length} onClick={() => confirm("Terminate selected instances?") && act("TerminateInstances")}>Terminate</Button>
-      <Button variant="primary" onClick={() => setLaunch(true)}>Launch instances</Button>
+      <Button variant="primary" onClick={() => router.push("/ec2/launch")}>Launch instances</Button>
     </>,
     vpcs: <>
       <Button disabled={!sel.length} onClick={async () => { try { await aws("ec2", "DeleteVpc", { VpcId: sel[0] }); load(); } catch (e) { toast.error(e); } }}>Delete</Button>
@@ -84,6 +98,7 @@ export default function Ec2Page() {
       <Button disabled={!sel.length} onClick={async () => { try { await aws("ec2", "DeleteKeyPair", { KeyName: sel[0] }); load(); } catch (e) { toast.error(e); } }}>Delete</Button>
       <Button variant="primary" onClick={async () => { const n = prompt("Key pair name"); if (n) { try { const k = await aws("ec2", "CreateKeyPair", { KeyName: n }); setNewKey(k.KeyMaterial); load(); } catch (e) { toast.error(e); } } }}>Create key pair</Button>
     </>,
+    amis: <Button variant="primary" disabled={!sel.length} onClick={() => router.push(`/ec2/launch?ami=${sel[0]}`)}>Launch instance from AMI</Button>,
     volumes: <Button variant="primary" onClick={async () => { const s = prompt("Size (GiB)", "8"); if (s) { try { await aws("ec2", "CreateVolume", { Size: +s, AvailabilityZone: "us-east-1a", VolumeType: "gp3" }); load(); } catch (e) { toast.error(e); } } }}>Create volume</Button>,
   };
 
@@ -91,9 +106,9 @@ export default function Ec2Page() {
     <div className="space-y-5">
       <Breadcrumbs items={[{ label: "EC2", href: "/ec2" }, { label: tab }]} />
       <PageHeader title="Amazon EC2" description="LocalStack Community mocks EC2 control-plane APIs; Pro can back instances with Docker containers." />
-      <Tabs active={tab} onChange={setTab} tabs={[{ id: "instances", label: "Instances" }, { id: "vpcs", label: "VPCs" }, { id: "subnets", label: "Subnets" }, { id: "sgs", label: "Security groups" }, { id: "keys", label: "Key pairs" }, { id: "volumes", label: "Volumes" }]} />
+      <Tabs active={tab} onChange={setTab} tabs={[{ id: "instances", label: "Instances" }, { id: "vpcs", label: "VPCs" }, { id: "subnets", label: "Subnets" }, { id: "sgs", label: "Security groups" }, { id: "keys", label: "Key pairs" }, { id: "volumes", label: "Volumes" }, { id: "amis", label: "AMIs" }]} />
       {newKey && <Alert type="success" title="Private key (shown once)" onDismiss={() => setNewKey(null)}><pre className="mt-2 max-h-40 overflow-auto text-xs">{newKey}</pre></Alert>}
-      <DataTable title={tab === "sgs" ? "Security groups" : tab[0].toUpperCase() + tab.slice(1)} rows={rows} loading={loading} error={error} onRefresh={load} rowKey={(r) => r[idKey[tab]]}
+      <DataTable title={tab === "sgs" ? "Security groups" : tab === "amis" ? "AMIs" : tab[0].toUpperCase() + tab.slice(1)} rows={rows} loading={loading} error={error} onRefresh={load} rowKey={(r) => r[idKey[tab]]}
         selectable={tab === "instances" ? "multi" : "single"} selected={sel} onSelect={setSel} actions={actions[tab]} columns={cols[tab]} />
       <Modal open={launch} onClose={() => setLaunch(false)} title="Launch instances" footer={<><Button variant="link" onClick={() => setLaunch(false)}>Cancel</Button><Button variant="primary" disabled={!f.ami} onClick={async () => {
         try {
