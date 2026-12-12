@@ -1,0 +1,41 @@
+# LocalStack + LocalStack Console
+#   docker compose up -d        -> console on http://localhost:3000, LocalStack on http://localhost:4566
+services:
+  localstack:
+    container_name: localstack
+    image: localstack/localstack:latest
+    ports:
+      - "127.0.0.1:4566:4566"            # LocalStack gateway (all services)
+      - "127.0.0.1:4510-4559:4510-4559"  # external service ports (OpenSearch, etc.)
+    environment:
+      # Every Community service is enabled by default; list them to pre-start eagerly:
+      - SERVICES=acm,apigateway,cloudformation,cloudwatch,config,dynamodb,dynamodbstreams,ec2,es,events,firehose,iam,kinesis,kms,lambda,logs,opensearch,redshift,resource-groups,resourcegroupstaggingapi,route53,route53resolver,s3,s3control,scheduler,secretsmanager,ses,sns,sqs,ssm,stepfunctions,sts,support,swf,transcribe
+      - EAGER_SERVICE_LOADING=0
+      - PERSISTENCE=${PERSISTENCE:-0}       # set to 1 to keep state across restarts (Pro feature in recent versions)
+      - DEBUG=${DEBUG:-0}
+      - LAMBDA_DOCKER_NETWORK=localstack-net
+      - DISABLE_CORS_CHECKS=1
+      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN:-}   # optional, unlocks Pro services
+    volumes:
+      - "./volume:/var/lib/localstack"
+      - "/var/run/docker.sock:/var/run/docker.sock"   # required for Lambda
+      - "./init:/etc/localstack/init/ready.d"         # optional seed scripts
+    networks: [localstack-net]
+
+  console:
+    container_name: localstack-console
+    build: ./localstack-console
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # The browser talks to "http://localhost:4566"; inside Docker the console rewrites that to the localstack container.
+      - LOCALSTACK_ENDPOINT=http://localhost:4566
+      - LOCALSTACK_INTERNAL_ENDPOINT=http://localstack:4566
+      # Uncomment before exposing publicly (e.g. Cloudflare Tunnel): pins every call to LocalStack, disables restart/reset.
+      # - LOCALSTACK_LOCK_ENDPOINT=http://localstack:4566
+    depends_on: [localstack]
+    networks: [localstack-net]
+
+networks:
+  localstack-net:
+    name: localstack-net
