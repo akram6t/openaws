@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAws, useAwsQuery, useConnection } from "@/lib/connection";
 import { REGIONS } from "@/lib/services";
@@ -15,6 +16,7 @@ export default function S3Page() {
   const q = useAwsQuery<Bucket[]>("s3", "ListBuckets", {}, { select: (d) => d.Buckets ?? [] });
   const [sel, setSel] = useState<string[]>([]);
   const [create, setCreate] = useState(false);
+  const router = useRouter();
   const [del, setDel] = useState(false);
   const [empty, setEmpty] = useState(false);
 
@@ -36,7 +38,8 @@ export default function S3Page() {
   return (
     <div className="space-y-5">
       <Breadcrumbs items={[{ label: "Amazon S3", href: "/s3" }, { label: "Buckets" }]} />
-      <PageHeader title="Buckets" description="Buckets are containers for data stored in S3." />
+      <PageHeader title="Amazon S3" description="Store and retrieve any amount of data from anywhere." />
+      <AccountSnapshot count={q.data?.length} region={active.region} />
       <DataTable
         title="General purpose buckets"
         rows={q.data}
@@ -48,16 +51,19 @@ export default function S3Page() {
         onSelect={setSel}
         actions={
           <>
+            <Button disabled={!sel.length} onClick={() => { navigator.clipboard.writeText(`arn:aws:s3:::${sel[0]}`); toast.success("ARN copied"); }}>Copy ARN</Button>
             <Button disabled={!sel.length} onClick={() => setEmpty(true)}>Empty</Button>
             <Button disabled={!sel.length} onClick={() => setDel(true)}>Delete</Button>
-            <Button variant="primary" onClick={() => setCreate(true)}>Create bucket</Button>
+            <Button variant="primary" onClick={() => router.push("/s3/create")}>Create bucket</Button>
           </>
         }
         emptyTitle="No buckets"
-        emptyAction={<Button onClick={() => setCreate(true)}>Create bucket</Button>}
+        emptyAction={<Button onClick={() => router.push("/s3/create")}>Create bucket</Button>}
+        filterPlaceholder="Find buckets by name"
         columns={[
           { key: "Name", header: "Name", render: (b) => <Link className="text-[#0972d3] hover:underline" href={`/s3/${encodeURIComponent(b.Name)}`}>{b.Name}</Link> },
           { key: "BucketRegion", header: "AWS Region", render: (b) => b.BucketRegion ?? active.region },
+          { key: "access", header: "IAM Access Analyzer", render: (b) => <Link className="text-[#0972d3] hover:underline" href={`/s3/${encodeURIComponent(b.Name)}?tab=permissions`}>View analyzer for {b.BucketRegion ?? active.region}</Link> },
           { key: "CreationDate", header: "Creation date", render: (b) => fmtDate(b.CreationDate) },
         ]}
       />
@@ -76,6 +82,23 @@ export default function S3Page() {
       }}>
         <Alert type="info">The bucket will be emptied first (all objects and versions).</Alert>
       </ConfirmDelete>
+    </div>
+  );
+}
+
+function AccountSnapshot({ count, region }: { count?: number; region: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-slate-900">Account snapshot</h2>
+        <Link href="/resources" className="text-sm text-[#0972d3] hover:underline">View Resource Explorer</Link>
+      </div>
+      <p className="text-xs text-slate-600">Storage usage and activity across the buckets in this account.</p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-3">
+        <div><div className="text-sm text-slate-600">General purpose buckets</div><div className="text-3xl font-light text-[#0972d3]">{count ?? "-"}</div></div>
+        <div><div className="text-sm text-slate-600">Region</div><div className="text-xl font-light text-slate-900">{region}</div></div>
+        <div><div className="text-sm text-slate-600">Account Block Public Access</div><Link href="/s3/settings" className="text-sm text-[#0972d3] hover:underline">Edit settings</Link></div>
+      </div>
     </div>
   );
 }

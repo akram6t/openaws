@@ -70,10 +70,23 @@ export async function getClient(service: string, conn: Connection) {
     region: conn.region,
     credentials: { accessKeyId: conn.accessKeyId, secretAccessKey: conn.secretAccessKey },
     forcePathStyle: service === "s3" ? true : undefined,
+    disableHostPrefix: true, // s3control prefixes {AccountId}. to the host, which local endpoints cannot resolve
     maxAttempts: 2,
     // Force HTTP/1.1 everywhere (Kinesis/Transcribe default to HTTP/2, which LocalStack's gateway doesn't need).
     requestHandler: new NodeHttpHandler({ connectionTimeout: 5000, requestTimeout: 60000 }),
   });
+  if (service === "s3control") {
+    // S3 Control endpoint rules put "{AccountId}." in front of the host; local endpoints can't resolve that.
+    client.middlewareStack.add(
+      (next: any) => async (args: any) => {
+        const req = args.request;
+        if (req?.hostname) req.hostname = req.hostname.replace(/^\d{12}\./, "");
+        if (req?.headers?.host) req.headers.host = req.headers.host.replace(/^\d{12}\./, "");
+        return next(args);
+      },
+      { step: "finalizeRequest", name: "openawsStripAccountHost", priority: "low" },
+    );
+  }
   clientCache.set(key, client);
   return client;
 }

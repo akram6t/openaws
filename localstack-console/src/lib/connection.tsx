@@ -142,11 +142,11 @@ export function onCall(fn: (e: CallLogEntry) => void) {
 export function useAws() {
   const { headers } = useConnection();
   return useCallback(
-    async <T = any,>(service: string, operation: string, input: Record<string, unknown> = {}): Promise<T> => {
+    async <T = any,>(service: string, operation: string, input: Record<string, unknown> = {}, opts: { region?: string } = {}): Promise<T> => {
       const t = performance.now();
       const r = await fetch("/api/aws", {
         method: "POST",
-        headers: { "content-type": "application/json", ...headers },
+        headers: { "content-type": "application/json", ...headers, ...(opts.region ? { "x-ls-region": opts.region } : {}) },
         body: JSON.stringify({ service, operation, input }),
       });
       const body = await r.json().catch(() => ({ error: { name: "BadResponse", message: `HTTP ${r.status}` } }));

@@ -6,6 +6,7 @@ import { Boxes, ChevronDown, Globe, LayoutGrid, Menu, Search, Settings, Star, Te
 import { CATEGORIES, REGIONS, SERVICES, serviceHref } from "@/lib/services";
 import { accountIdOf, CallLogEntry, onCall, useConnection, useLocalStack } from "@/lib/connection";
 import { cx } from "@/lib/util";
+import { navFor } from "@/lib/serviceNav";
 import { ServiceIcon } from "./ServiceIcon";
 
 const FAV_KEY = "lsconsole.favs.v1";
@@ -15,11 +16,15 @@ function useFavorites() {
   useEffect(() => {
     const raw = localStorage.getItem(FAV_KEY);
     if (raw) setFavs(JSON.parse(raw));
+    const h = () => { const r = localStorage.getItem(FAV_KEY); if (r) setFavs(JSON.parse(r)); };
+    window.addEventListener("openaws-favs", h);
+    return () => window.removeEventListener("openaws-favs", h);
   }, []);
   const toggle = (id: string) => {
     const next = favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id];
     setFavs(next);
     localStorage.setItem(FAV_KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event("openaws-favs"));
   };
   return { favs, toggle };
 }
@@ -30,8 +35,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-[#f2f3f3]">
       <TopNav onToggleSide={() => setSideOpen((s) => !s)} onToggleLog={() => setLogOpen((s) => !s)} />
+      <FavoritesBar />
       <div className="flex flex-1">
-        {sideOpen && <SideNav />}
+        {sideOpen && <SideNav onClose={() => setSideOpen(false)} />}
         <main className={cx("min-w-0 flex-1 px-6 py-5 md:px-8", logOpen && "pb-72")}>{children}</main>
       </div>
       <ActivityDrawer open={logOpen} onClose={() => setLogOpen(false)} />
@@ -56,7 +62,7 @@ function TopNav({ onToggleSide, onToggleLog }: { onToggleSide: () => void; onTog
       <button onClick={onToggleSide} className="rounded p-1.5 hover:bg-white/10"><Menu className="h-5 w-5" /></button>
       <Link href="/" className="flex items-center gap-2 pr-2">
         <span className="flex h-7 w-7 items-center justify-center rounded bg-gradient-to-br from-[#ff9900] to-[#ec7211] text-[#0f1b2a]"><Boxes className="h-4 w-4" /></span>
-        <span className="hidden text-[15px] font-bold tracking-tight sm:block">LocalStack <span className="font-normal text-slate-300">Console</span></span>
+        <span className="hidden text-[15px] font-bold tracking-tight sm:block">Open<span className="text-[#ff9900]">AWS</span></span>
       </Link>
       <div className="relative">
         <button onClick={() => setMenu(menu === "services" ? null : "services")} className="flex items-center gap-1 rounded px-2 py-1.5 text-sm font-semibold hover:bg-white/10">
@@ -201,8 +207,63 @@ function GlobalSearch() {
   );
 }
 
-function SideNav() {
+function SideNav({ onClose }: { onClose: () => void }) {
   const pathname = usePathname();
+  const svcNav = navFor(pathname);
+  if (svcNav) return <ServiceSideNav nav={svcNav} pathname={pathname} onClose={onClose} />;
+  return <GlobalSideNav pathname={pathname} />;
+}
+
+function ServiceSideNav({ nav, pathname, onClose }: { nav: NonNullable<ReturnType<typeof navFor>>; pathname: string; onClose: () => void }) {
+  const search = typeof window !== "undefined" ? window.location.search : "";
+  const isActive = (href: string, exact?: boolean) => {
+    const [path, qs] = href.split("?");
+    if (qs) return pathname === path && search.includes(qs);
+    return exact ? pathname === path : pathname === path || pathname.startsWith(path + "/");
+  };
+  // pick the most specific active link so parents don't highlight too
+  const all = nav.sections.flatMap((s) => s.links);
+  const best = all.filter((l) => isActive(l.href, l.exact)).sort((a, b) => b.href.length - a.href.length)[0];
+  return (
+    <aside className="sticky top-[5.25rem] hidden h-[calc(100vh-5.25rem)] w-[270px] shrink-0 overflow-y-auto border-r border-slate-200 bg-white md:block">
+      <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4">
+        <Link href={nav.home} className="text-lg font-bold leading-tight text-slate-900 hover:text-[#0972d3]">{nav.title}</Link>
+        <button onClick={onClose} title="Close navigation" className="mt-0.5 rounded p-1 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+      </div>
+      <nav className="py-3">
+        {nav.sections.map((sec, i) => (
+          <div key={i} className={cx(i > 0 && "mt-3 border-t border-slate-200 pt-3")}>
+            {sec.title && <div className="px-6 pb-1 text-sm font-bold text-slate-900">{sec.title}</div>}
+            {sec.links.map((l) => (
+              <Link key={l.href} href={l.href} className={cx("block py-1 pr-4 text-sm", sec.title ? "pl-9" : "pl-6", l === best ? "font-bold text-[#0972d3]" : "text-slate-700 hover:text-[#0972d3]")}>{l.label}</Link>
+            ))}
+          </div>
+        ))}
+        <div className="mt-3 border-t border-slate-200 px-6 pt-3">
+          <Link href="/" className="block py-1 text-sm text-slate-700 hover:text-[#0972d3]">Console Home</Link>
+          <Link href="/docs" className="block py-1 text-sm text-slate-700 hover:text-[#0972d3]">Documentation</Link>
+        </div>
+      </nav>
+    </aside>
+  );
+}
+
+function FavoritesBar() {
+  const { favs } = useFavorites();
+  const favServices = SERVICES.filter((s) => favs.includes(s.id));
+  return (
+    <div className="sticky top-12 z-30 flex h-9 items-center gap-1 overflow-x-auto border-t border-white/10 bg-[#192534] px-3 text-[13px] text-slate-200">
+      {favServices.length === 0 && <span className="text-slate-400">Star services in the Services menu to pin them here.</span>}
+      {favServices.map((s) => (
+        <Link key={s.id} href={serviceHref(s)} className="flex shrink-0 items-center gap-1.5 rounded px-2 py-1 hover:bg-white/10">
+          <ServiceIcon id={s.id} size={16} /> {s.short}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function GlobalSideNav({ pathname }: { pathname: string }) {
   const { favs } = useFavorites();
   const [showAll, setShowAll] = useState(false);
   const link = (href: string, label: React.ReactNode, key: string) => {
@@ -215,7 +276,7 @@ function SideNav() {
   };
   const favServices = SERVICES.filter((s) => favs.includes(s.id));
   return (
-    <aside className="sticky top-12 hidden h-[calc(100vh-3rem)] w-60 shrink-0 overflow-y-auto border-r border-slate-200 bg-white py-4 md:block">
+    <aside className="sticky top-[5.25rem] hidden h-[calc(100vh-5.25rem)] w-60 shrink-0 overflow-y-auto border-r border-slate-200 bg-white py-4 md:block">
       <div className="space-y-0.5 px-2">
         {link("/", <><Activity className="h-4 w-4" /> Console Home</>, "home")}
         {link("/resources", <><Boxes className="h-4 w-4" /> Resource Explorer</>, "res")}

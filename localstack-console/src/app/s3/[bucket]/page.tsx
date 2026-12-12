@@ -13,6 +13,7 @@ export default function BucketPage() {
   const { bucket: raw } = useParams<{ bucket: string }>();
   const bucket = decodeURIComponent(raw);
   const [tab, setTab] = useState("objects");
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get("tab"); if (t) setTab(t); }, []);
   return (
     <div className="space-y-5">
       <Breadcrumbs items={[{ label: "Amazon S3", href: "/s3" }, { label: "Buckets", href: "/s3" }, { label: bucket }]} />
