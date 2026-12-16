@@ -1,0 +1,33 @@
+---
+title: Testing
+description: API, UI flow, crawl and screenshot scripts.
+---
+# Testing
+
+The `tests/` folder holds Python scripts that run against a running console (default `http://localhost:3000`) wired to LocalStack, or to [moto](https://github.com/getmoto/moto) server on port 4566.
+
+| Script | What it checks |
+|---|---|
+| `e2e.py [base] [sections...]` | Over 300 API flows across 19 services, plus page loads |
+| `ui_flows.py [base]` | Drives the UI with Playwright: EC2 launch wizard end to end, S3 create-bucket form |
+| `ui_crawl.py [base] [outdir]` | Opens every page headless and reports JS errors and failed API calls, with screenshots |
+| `screenshots.py [base] [outdir]` | Seeds realistic demo data, then captures the README and website screenshots |
+
+## Setup
+
+```bash
+pip install "moto[server]" playwright
+python -m playwright install --with-deps chromium
+
+python -m moto.server -p 4566 &            # or run LocalStack
+cd localstack-console && npm run build && npm start &
+python tests/e2e.py http://localhost:3000
+```
+
+## Before you open a pull request
+
+```bash
+cd localstack-console
+npx tsc --noEmit
+npm run build
+```

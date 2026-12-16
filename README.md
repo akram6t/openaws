@@ -217,6 +217,8 @@ flowchart LR
 openaws/
 ├── docker-compose.yml          # LocalStack + console
 ├── init/01-seed.sh             # demo data on first start
+├── tests/                      # e2e, UI flow, crawl and screenshot scripts
+├── web/                        # landing page + docs (Next.js)
 └── localstack-console/         # the Next.js app
     ├── Dockerfile
     └── src/
@@ -272,7 +274,9 @@ If you share it (for example through a Cloudflare Tunnel), uncomment `LOCALSTACK
 
 ## 📚 Documentation
 
-Open **Docs** in the top bar of the running console (`/docs`) for the full guide: getting started, using each console, service guides, tools, and reference.
+A full guide (installation, configuration, every service console, the API Explorer, the HTTP API, security and testing) lives in the **[`web/`](web/)** app, a Next.js landing page and docs site. Run it with `cd web && npm install && npm run dev`, then open http://localhost:3001.
+
+You can also open **Docs** in the top bar of the running console (`/docs`) for the full guide: getting started, using each console, service guides, tools, and reference.
 
 ---
 
@@ -282,7 +286,8 @@ Open **Docs** in the top bar of the running console (`/docs`) for the full guide
 - [ ] Cognito, RDS, and ECS consoles for LocalStack Pro
 - [ ] CloudWatch Logs Insights
 - [ ] Dark mode
-- [ ] Screenshots and a demo GIF
+- [x] Screenshots, landing page and docs site
+- [ ] Demo GIF
 
 ---
 
