@@ -3,7 +3,10 @@
 services:
   localstack:
     container_name: localstack
-    image: localstack/localstack:latest
+    # LocalStack 4.14.0 is the last Community release that starts without an account.
+    # Since 2026.03 the "latest" image needs LOCALSTACK_AUTH_TOKEN, otherwise it exits with code 55.
+    # Using a token (free Hobby plan for non-commercial use)? Set LOCALSTACK_IMAGE=localstack/localstack:latest
+    image: ${LOCALSTACK_IMAGE:-localstack/localstack:4.14.0}
     ports:
       - "127.0.0.1:4566:4566"            # LocalStack gateway (all services)
       - "127.0.0.1:4510-4559:4510-4559"  # external service ports (OpenSearch, etc.)
@@ -15,7 +18,7 @@ services:
       - DEBUG=${DEBUG:-0}
       - LAMBDA_DOCKER_NETWORK=localstack-net
       - DISABLE_CORS_CHECKS=1
-      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN:-}   # optional, unlocks Pro services
+      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN:-}   # required for the latest image, optional for 4.14.0
     volumes:
       - "./volume:/var/lib/localstack"
       - "/var/run/docker.sock:/var/run/docker.sock"   # required for Lambda

@@ -6,6 +6,7 @@ description: Fixes for common problems.
 
 | Problem | Fix |
 |---|---|
+| LocalStack exits with code 55, console shows "Cannot reach LocalStack" | You're running `localstack/localstack:latest` without a token. Use the default `4.14.0` image (remove `LOCALSTACK_IMAGE`), or set `LOCALSTACK_AUTH_TOKEN`. Check with `docker logs localstack` |
 | Console shows disconnected or `ECONNREFUSED` | Check `docker compose ps` and the profile endpoint. In Docker, make sure `LOCALSTACK_INTERNAL_ENDPOINT` is set |
 | Resources are missing | Check the region and the account (access key). Resources are isolated by both |
 | Lambda invoke hangs or fails | Mount the Docker socket into LocalStack, and allow time for the first runtime image pull |

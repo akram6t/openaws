@@ -6,3 +6,6 @@ volume/
 *.tsbuildinfo
 .DS_Store
 *.zip
+
+.env
+volume/

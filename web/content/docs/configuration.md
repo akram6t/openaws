@@ -18,7 +18,8 @@ OpenAWS is configured with environment variables, set in `docker-compose.yml` or
 
 | Variable | Purpose |
 |---|---|
-| `LOCALSTACK_AUTH_TOKEN` | Unlocks LocalStack Pro services (Cognito, RDS, ECS, EKS, AppSync and more) |
+| `LOCALSTACK_IMAGE` | Docker image to run. Defaults to `localstack/localstack:4.14.0`, the last release that needs no account |
+| `LOCALSTACK_AUTH_TOKEN` | Required for `localstack/localstack:latest` (2026.03 and newer). Also unlocks Pro services |
 | `PERSISTENCE=1` | Keeps state across restarts |
 | `DEBUG=1` | Verbose LocalStack logs |
 | `SERVICES` | Comma-separated list of services to start. The compose file lists the 34 services OpenAWS supports |

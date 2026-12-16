@@ -95,6 +95,8 @@ docker compose up -d --build
 
 On first start, `init/01-seed.sh` seeds demo resources (a bucket, table, queue, topic, parameter, and secret) so the console isn't empty.
 
+> **Heads-up:** since March 2026, `localstack/localstack:latest` needs an auth token and exits with code 55 without one. The compose file therefore pins **`localstack/localstack:4.14.0`**, the last Community release that runs without an account. To use the newest LocalStack, create a free Hobby account (non-commercial use), then set `LOCALSTACK_AUTH_TOKEN` and `LOCALSTACK_IMAGE=localstack/localstack:latest`.
+
 <details>
 <summary><b>💻 Run the console without Docker (dev mode)</b></summary>
 
@@ -258,7 +260,8 @@ openaws/
 | `LOCALSTACK_ENDPOINT` | console | Default endpoint shown to the browser (`http://localhost:4566`) |
 | `LOCALSTACK_INTERNAL_ENDPOINT` | console | Rewrites that endpoint inside Docker (`http://localstack:4566`) |
 | `LOCALSTACK_LOCK_ENDPOINT` | console | Pins every call to one backend and disables restart and reset. Use it before exposing the console publicly |
-| `LOCALSTACK_AUTH_TOKEN` | localstack | Unlocks Pro services |
+| `LOCALSTACK_IMAGE` | localstack | Image to run. Default `localstack/localstack:4.14.0` (no account needed) |
+| `LOCALSTACK_AUTH_TOKEN` | localstack | Required for `localstack/localstack:latest`. Also unlocks Pro services |
 | `PERSISTENCE` | localstack | `1` keeps state across restarts |
 | `DEBUG` | localstack | `1` for verbose LocalStack logs |
 

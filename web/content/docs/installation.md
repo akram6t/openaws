@@ -12,6 +12,8 @@ The quickest way to run OpenAWS is Docker Compose. It starts **LocalStack** and 
 - About 2 GB of free memory
 - Git
 
+> **Heads-up:** since March 2026, `localstack/localstack:latest` needs an auth token and exits with code 55 without one. The compose file therefore pins **`localstack/localstack:4.14.0`**, the last Community release that runs without an account. To use the newest LocalStack, create a free Hobby account (non-commercial use), then set `LOCALSTACK_AUTH_TOKEN` and `LOCALSTACK_IMAGE=localstack/localstack:latest`.
+
 ## 1. Clone the repository
 
 ```bash
@@ -46,20 +48,16 @@ When LocalStack becomes ready, the hook `init/01-seed.sh` creates a bucket, a ta
 
 The compose file mounts `/var/run/docker.sock` into LocalStack. LocalStack needs it to start Lambda runtime containers, so keep that mount if you want to invoke functions.
 
-## LocalStack Pro (optional)
+## Use the latest LocalStack (auth token)
 
-RDS, ECS, EKS, Cognito, AppSync and other Pro services need a LocalStack auth token:
+The default image, `4.14.0`, needs no account. To run the newest LocalStack, or Pro services such as RDS, ECS, EKS and Cognito, get an auth token from [app.localstack.cloud](https://app.localstack.cloud/settings/auth-tokens) and create a `.env` file next to `docker-compose.yml`:
 
 ```bash
-# macOS / Linux
-export LOCALSTACK_AUTH_TOKEN=your-token
-# Windows PowerShell
-$env:LOCALSTACK_AUTH_TOKEN="your-token"
-
-docker compose up -d
+LOCALSTACK_AUTH_TOKEN=your-token
+LOCALSTACK_IMAGE=localstack/localstack:latest
 ```
 
-Or put `LOCALSTACK_AUTH_TOKEN=your-token` in a `.env` file next to `docker-compose.yml`.
+Then run `docker compose up -d` again. Never commit the `.env` file.
 
 ## CLI tools (optional)
 
