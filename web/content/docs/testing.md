@@ -4,7 +4,17 @@ description: API, UI flow, crawl and screenshot scripts.
 ---
 # Testing
 
-The `tests/` folder holds Python scripts that run against a running console (default `http://localhost:3000`) wired to LocalStack, or to [moto](https://github.com/getmoto/moto) server on port 4566.
+## Deep SDK tests (Node, AWS SDK v3)
+
+`tests/sdk` talks to LocalStack directly, signed as a freshly created IAM user, and runs 430+ steps across 32 suites. It needs only Node 18+ and LocalStack on port 4566. See [AWS SDK and IAM users](/docs/sdk) for what it covers.
+
+```bash
+cd tests/sdk && npm install && npm test
+```
+
+## Console tests (Python)
+
+The `tests/` folder also holds Python scripts that run against a running console (default `http://localhost:3000`) wired to LocalStack, or to [moto](https://github.com/getmoto/moto) server on port 4566.
 
 | Script | What it checks |
 |---|---|

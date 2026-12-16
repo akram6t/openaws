@@ -199,6 +199,27 @@ Add profiles under **Accounts**, then switch account and region from the top bar
 
 ---
 
+## 🧪 Use it from your code (AWS SDK + IAM user)
+
+Create an IAM user and access key (console **IAM → Users**, or `aws iam create-user` / `create-access-key` with the `test` keys), then point the SDK at LocalStack with that user's keys:
+
+```js
+const client = new S3Client({
+  endpoint: "http://localhost:4566", region: "us-east-1", forcePathStyle: true,
+  credentials: { accessKeyId: "LKIA...", secretAccessKey: "..." },
+});
+```
+
+`tests/sdk` does this for every supported service: it creates a user, runs **430+ SDK steps across 32 suites** as that user, and cleans up. Last run on LocalStack 4.14.0: **414 passed, 0 failed, 18 skipped** (Lambda without Docker, Pro-only features, emulator gaps).
+
+```bash
+cd tests/sdk && npm install && npm test
+```
+
+Note: LocalStack Community signs requests as the user but doesn't enforce IAM policies; Pro does with `ENFORCE_IAM=1`.
+
+---
+
 ## 🏛️ Architecture
 
 ```mermaid
@@ -220,6 +241,7 @@ openaws/
 ├── docker-compose.yml          # LocalStack + console
 ├── init/01-seed.sh             # demo data on first start
 ├── tests/                      # e2e, UI flow, crawl and screenshot scripts
+│   └── sdk/                    # deep AWS SDK v3 tests, signed as an IAM user
 ├── web/                        # landing page + docs (Next.js)
 └── localstack-console/         # the Next.js app
     ├── Dockerfile

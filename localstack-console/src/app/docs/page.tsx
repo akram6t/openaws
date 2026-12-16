@@ -285,6 +285,33 @@ npm run dev                # http://localhost:3000`}</Code>
     ),
   },
   {
+    id: "sdk", group: "Tools", title: "AWS SDK & IAM users", keywords: "sdk javascript boto3 python code iam user access key sts assume role test suite",
+    body: (
+      <>
+        <P>Your own code can use the official AWS SDK against LocalStack. Create an IAM user and access key in <Link className="text-[#0972d3] underline" href="/iam">IAM</Link> (or with the <C>test</C> keys and the CLI), then sign requests with that user&apos;s keys. <C>sts:GetCallerIdentity</C> returns the user&apos;s ARN, and resources land in the user&apos;s account.</P>
+        <Code lang="js">{`import { S3Client } from "@aws-sdk/client-s3";
+import { NodeHttpHandler } from "@smithy/node-http-handler";
+
+const s3 = new S3Client({
+  endpoint: "http://localhost:4566",
+  region: "us-east-1",
+  credentials: { accessKeyId: "LKIA...", secretAccessKey: "..." },
+  forcePathStyle: true,      // bucket in the path, not the host
+  disableHostPrefix: true,   // no sync-localhost style hosts
+  requestHandler: new NodeHttpHandler(), // HTTP/1.1
+});`}</Code>
+        <Note tone="info" title="IAM policies">LocalStack Community attributes every call to the right user or role but does not block calls a policy doesn&apos;t allow. LocalStack Pro enforces policies with <C>ENFORCE_IAM=1</C>.</Note>
+        <H3>Deep SDK test suite</H3>
+        <P><C>tests/sdk</C> creates an IAM user, runs 430+ SDK steps across 32 suites as that user (IAM, S3, DynamoDB and Streams, SQS, SNS, Lambda, Logs, CloudWatch, Secrets Manager, SSM, KMS, EventBridge, Scheduler, Kinesis, Firehose, Step Functions, CloudFormation, API Gateway, EC2, Route 53 and more), cleans up, and deletes the user.</P>
+        <Code>{`cd tests/sdk && npm install
+npm test                      # all suites
+node run.mjs s3 dynamodb sqs  # some suites
+node run.mjs --json report.json`}</Code>
+        <P>Last full run on LocalStack 4.14.0: 414 passed, 0 failed, 18 skipped. Skips name their reason: Lambda without Docker, Pro-only features, and a few emulator gaps.</P>
+      </>
+    ),
+  },
+  {
     id: "resources", group: "Tools", title: "Resource Explorer & System", keywords: "resource explorer system health restart reset init",
     body: (
       <UL>

@@ -28,6 +28,7 @@ export const NAV: NavGroup[] = [
     { slug: "more-services", title: "Kinesis, Step Functions and more" },
   ] },
   { group: "Tools", items: [
+    { slug: "sdk", title: "AWS SDK and IAM users" },
     { slug: "api-explorer", title: "API Explorer" },
     { slug: "resource-explorer", title: "Resource Explorer and System" },
   ] },
