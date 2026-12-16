@@ -43,7 +43,12 @@ export default function SystemPage() {
           </>
         }
       />
-      {health.error && <Alert type="error" title="Unreachable">{health.error}</Alert>}
+      {health.error && (
+        <Alert type="error" title="Unreachable">
+          <div>{health.error}</div>
+          <div className="mt-1 text-xs">Run <code>docker compose ps</code> and <code>docker logs localstack</code>. If LocalStack exited with code 55, you are on an image that needs <code>LOCALSTACK_AUTH_TOKEN</code>: use the default <code>localstack/localstack:4.14.0</code> image or set a token.</div>
+        </Alert>
+      )}
       <Container title="Runtime">
         <KeyValue
           cols={4}
