@@ -19,7 +19,11 @@ Browse, create, and debug S3 buckets, DynamoDB tables, Lambda functions, queues,
 ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-a855f7?style=flat-square)
 ![Services](https://img.shields.io/badge/services-34-f97316?style=flat-square)
 
-[**Quick start**](#-quick-start) · [**Features**](#-features) · [**Architecture**](#-architecture) · [**Docs**](#-documentation) · [**Contributing**](#-contributing)
+[**Screenshots**](#-screenshots) · [**Quick start**](#-quick-start) · [**Features**](#-features) · [**Architecture**](#-architecture) · [**Docs**](#-documentation) · [**Contributing**](#-contributing)
+
+<br/>
+
+<img src="docs/screenshots/home.png" alt="OpenAWS console home" width="100%"/>
 
 </div>
 
@@ -34,6 +38,43 @@ LocalStack gives you a full AWS cloud on `localhost:4566`, but you drive it thro
 - 👥 **Switch accounts and regions instantly**: LocalStack isolates state per access key and region, and OpenAWS makes that a dropdown.
 - 🧪 **Call any API**: the API Explorer runs every operation of all 34 services and shows the matching `awslocal` command.
 - 🔐 **Stay local**: credentials never leave the app's server, and nothing touches real AWS.
+
+---
+
+## 📸 Screenshots
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="Console home"/></a><br/><b>Console home</b><br/><sub>Account, region, service health, and resource counts</sub></td>
+<td width="50%" valign="top"><a href="docs/screenshots/s3-buckets.png"><img src="docs/screenshots/s3-buckets.png" alt="S3 buckets"/></a><br/><b>S3 buckets</b><br/><sub>Account snapshot, bucket list, bulk actions</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/screenshots/s3-objects.png"><img src="docs/screenshots/s3-objects.png" alt="S3 object browser"/></a><br/><b>S3 object browser</b><br/><sub>Folders, upload, download, versions, properties</sub></td>
+<td width="50%" valign="top"><a href="docs/screenshots/s3-create.png"><img src="docs/screenshots/s3-create.png" alt="Create bucket"/></a><br/><b>Create bucket</b><br/><sub>Full AWS-style create form</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/screenshots/ec2-instances.png"><img src="docs/screenshots/ec2-instances.png" alt="EC2 instances"/></a><br/><b>EC2 instances</b><br/><sub>Start, stop, reboot, terminate, IPs and AZs</sub></td>
+<td width="50%" valign="top"><a href="docs/screenshots/ec2-launch.png"><img src="docs/screenshots/ec2-launch.png" alt="Launch an instance"/></a><br/><b>Launch an instance</b><br/><sub>AMI quick start, instance type, key pair, network, storage</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/screenshots/dynamodb-tables.png"><img src="docs/screenshots/dynamodb-tables.png" alt="DynamoDB tables"/></a><br/><b>DynamoDB tables</b><br/><sub>Status, keys, item counts, capacity mode</sub></td>
+<td width="50%" valign="top"><a href="docs/screenshots/dynamodb-items.png"><img src="docs/screenshots/dynamodb-items.png" alt="DynamoDB item explorer"/></a><br/><b>DynamoDB item explorer</b><br/><sub>Scan, query, filter, PartiQL, edit items</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/screenshots/lambda-functions.png"><img src="docs/screenshots/lambda-functions.png" alt="Lambda functions"/></a><br/><b>Lambda functions</b><br/><sub>Runtime, memory, timeout, code size</sub></td>
+<td width="50%" valign="top"><a href="docs/screenshots/sqs-queues.png"><img src="docs/screenshots/sqs-queues.png" alt="SQS queues"/></a><br/><b>SQS queues</b><br/><sub>Standard and FIFO, in-flight and delayed counts</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/screenshots/iam.png"><img src="docs/screenshots/iam.png" alt="IAM"/></a><br/><b>IAM</b><br/><sub>Users, roles, groups, and policies</sub></td>
+<td width="50%" valign="top"><a href="docs/screenshots/explorer.png"><img src="docs/screenshots/explorer.png" alt="API Explorer"/></a><br/><b>API Explorer</b><br/><sub>Call any operation of 34 services, with awslocal command</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/screenshots/resources.png"><img src="docs/screenshots/resources.png" alt="Resource Explorer"/></a><br/><b>Resource Explorer</b><br/><sub>Every resource across services in one table</sub></td>
+<td width="50%" valign="top"><a href="docs/screenshots/system.png"><img src="docs/screenshots/system.png" alt="LocalStack system"/></a><br/><b>LocalStack system</b><br/><sub>Runtime info, services, init hooks, restart and reset</sub></td>
+</tr>
+</table>
+
+<sub>Captured with demo data from <code>tests/screenshots.py</code>. Click any image to see it full size.</sub>
 
 ---
 
