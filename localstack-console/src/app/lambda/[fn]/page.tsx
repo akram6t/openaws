@@ -507,7 +507,7 @@ function PermissionsSection({ c }: { c: any }) {
     <div className="space-y-5">
       <Container title="Execution role">
         <KeyValue cols={2} items={[
-          { label: "Role name", value: role ? <Link className="text-[#0972d3] underline" href={`/iam?tab=roles&q=${encodeURIComponent(roleName)}`}>{roleName}</Link> : <span>{roleName} <Badge tone="amber">role not found in IAM</Badge></span> },
+          { label: "Role name", value: role ? <Link className="text-[#0972d3] underline" href={`/iam/roles/${encodeURIComponent(roleName)}`}>{roleName}</Link> : <span>{roleName} <Badge tone="amber">role not found in IAM</Badge></span> },
           { label: "Role ARN", value: c.Role, copy: c.Role },
           { label: "Inline policies", value: inline.join(", ") || "-" },
           { label: "Managed policies", value: attached.map((a) => a.PolicyName).join(", ") || "-" },

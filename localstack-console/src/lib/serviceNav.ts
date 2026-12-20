@@ -33,7 +33,14 @@ export const SERVICE_NAVS: ServiceNav[] = [
   },
   { title: "Amazon SQS", home: "/sqs", prefix: "/sqs", sections: [{ links: [{ label: "Queues", href: "/sqs" }] }] },
   { title: "Amazon SNS", home: "/sns", prefix: "/sns", sections: [{ links: [{ label: "Topics", href: "/sns" }] }] },
-  { title: "Identity and Access Management (IAM)", home: "/iam", prefix: "/iam", sections: [{ title: "Access management", links: [{ label: "Users, roles, groups and policies", href: "/iam" }] }] },
+  {
+    title: "Identity and Access Management (IAM)", home: "/iam", prefix: "/iam",
+    sections: [
+      { links: [{ label: "Dashboard", href: "/iam", exact: true }] },
+      { title: "Access management", links: [{ label: "User groups", href: "/iam/groups" }, { label: "Users", href: "/iam/users" }, { label: "Roles", href: "/iam/roles" }, { label: "Policies", href: "/iam/policies" }, { label: "Identity providers", href: "/iam/identity-providers" }] },
+      { title: "Tools", links: [{ label: "IAM API Explorer", href: "/explorer?service=iam" }] },
+    ],
+  },
   { title: "CloudWatch Logs", home: "/logs", prefix: "/logs", sections: [{ links: [{ label: "Log groups", href: "/logs" }] }] },
   { title: "CloudWatch", home: "/cloudwatch", prefix: "/cloudwatch", sections: [{ links: [{ label: "Alarms and metrics", href: "/cloudwatch" }] }, { title: "Logs", links: [{ label: "Log groups", href: "/logs" }] }] },
   { title: "Secrets Manager", home: "/secretsmanager", prefix: "/secretsmanager", sections: [{ links: [{ label: "Secrets", href: "/secretsmanager" }] }] },
