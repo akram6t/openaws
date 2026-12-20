@@ -24,20 +24,29 @@ export async function POST(req: NextRequest) {
       zipBytes = await zip.generateAsync({ type: "nodebuffer" });
     }
     const name = String(f.get("name"));
+    const imageUri = f.get("imageUri") ? String(f.get("imageUri")) : "";
     if (f.get("mode") === "update") {
+      if (imageUri) return NextResponse.json({ data: await serialize(await lambda.send(new UpdateFunctionCodeCommand({ FunctionName: name, ImageUri: imageUri }))) });
       const out = await lambda.send(new UpdateFunctionCodeCommand({ FunctionName: name, ZipFile: zipBytes }));
       return NextResponse.json({ data: await serialize(out) });
     }
     const env = f.get("env") ? JSON.parse(String(f.get("env"))) : undefined;
+    const tags = f.get("tags") ? JSON.parse(String(f.get("tags"))) : undefined;
+    const layers = f.get("layers") ? JSON.parse(String(f.get("layers"))) : undefined;
+    const arch = f.get("architecture") ? String(f.get("architecture")) : "";
     const out = await lambda.send(
       new CreateFunctionCommand({
         FunctionName: name,
-        Runtime: String(f.get("runtime")) as never,
-        Handler: String(f.get("handler")),
+        ...(imageUri
+          ? { PackageType: "Image", Code: { ImageUri: imageUri } }
+          : { Runtime: String(f.get("runtime")) as never, Handler: String(f.get("handler")), Code: { ZipFile: zipBytes } }),
         Role: String(f.get("role")),
         MemorySize: Number(f.get("memory") || 128),
         Timeout: Number(f.get("timeout") || 3),
-        Code: { ZipFile: zipBytes },
+        Architectures: arch ? [arch as never] : undefined,
+        Tags: tags && Object.keys(tags).length ? tags : undefined,
+        Layers: layers?.length ? layers : undefined,
+        EphemeralStorage: f.get("ephemeral") ? { Size: Number(f.get("ephemeral")) } : undefined,
         Environment: env && Object.keys(env).length ? { Variables: env } : undefined,
         Description: f.get("description") ? String(f.get("description")) : undefined,
       }),

@@ -1,218 +1,119 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
+import Link from "next/link";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useAws } from "@/lib/connection";
-import { Alert, Breadcrumbs, Button, ConfirmDelete, Container, DataTable, Field, Input, JsonView, KeyValue, Modal, PageHeader, Select, StatusText, Tabs, Textarea, Toggle, useToast } from "@/components/ui";
-import { fmtBytes, fmtDate, marshall, tryJson, unmarshall } from "@/lib/util";
+import { ActionsMenu, Alert, Badge, Breadcrumbs, Button, ConfirmDelete, Container, DataTable, Field, Input, JsonView, KeyValue, Modal, PageHeader, Select, Spinner, StatusText, Tabs, useToast } from "@/components/ui";
+import { Checkbox, RadioGroup, TagEditor } from "@/components/form";
+import { Items, PartiQL } from "@/components/dynamo";
+import { fmtBytes, fmtDate } from "@/lib/util";
 
 export default function TablePage() {
+  return <Suspense><TableDetail /></Suspense>;
+}
+
+const keyOf = (d: any, t: string) => d?.KeySchema?.find((k: any) => k.KeyType === t)?.AttributeName;
+const typeOf = (d: any, n?: string) => ({ S: "String", N: "Number", B: "Binary" } as Record<string, string>)[d?.AttributeDefinitions?.find((a: any) => a.AttributeName === n)?.AttributeType] ?? "";
+const modeOf = (d: any) => d?.BillingModeSummary?.BillingMode ?? (d?.ProvisionedThroughput?.ReadCapacityUnits ? "PROVISIONED" : "PAY_PER_REQUEST");
+
+function TableDetail() {
   const { table: raw } = useParams<{ table: string }>();
   const table = decodeURIComponent(raw);
   const aws = useAws();
+  const toast = useToast();
+  const router = useRouter();
+  const params = useSearchParams();
+  const tab = params.get("tab") ?? "overview";
+  const setTab = (t: string) => router.replace(`/dynamodb/${encodeURIComponent(table)}?tab=${t}`, { scroll: false });
   const [desc, setDesc] = useState<any>();
-  const [tab, setTab] = useState("items");
-  const load = useCallback(() => aws("dynamodb", "DescribeTable", { TableName: table }).then((d) => setDesc(d.Table)).catch(() => {}), [aws, table]);
+  const [error, setError] = useState<any>();
+  const [del, setDel] = useState(false);
+  const load = useCallback(() => aws("dynamodb", "DescribeTable", { TableName: table }).then((d) => { setDesc(d.Table); setError(null); }).catch(setError), [aws, table]);
   useEffect(() => { load(); }, [load]);
+  // Poll while the table or an index is changing.
+  useEffect(() => {
+    const busy = desc && (desc.TableStatus !== "ACTIVE" || (desc.GlobalSecondaryIndexes ?? []).some((g: any) => g.IndexStatus && g.IndexStatus !== "ACTIVE"));
+    if (!busy) return;
+    const t = setTimeout(load, 2000);
+    return () => clearTimeout(t);
+  }, [desc, load]);
   return (
     <div className="space-y-5">
-      <Breadcrumbs items={[{ label: "DynamoDB", href: "/dynamodb" }, { label: "Tables", href: "/dynamodb" }, { label: table }]} />
-      <PageHeader title={table} info={desc && <StatusText status={desc.TableStatus} />} />
-      <Tabs active={tab} onChange={setTab} tabs={[{ id: "items", label: "Explore items" }, { id: "overview", label: "Overview" }, { id: "indexes", label: "Indexes" }, { id: "partiql", label: "PartiQL editor" }, { id: "settings", label: "Additional settings" }]} />
-      {tab === "items" && desc && <Items table={table} desc={desc} />}
-      {tab === "overview" && desc && <Overview desc={desc} />}
-      {tab === "indexes" && desc && <Indexes desc={desc} onChange={load} />}
+      <Breadcrumbs items={[{ label: "DynamoDB", href: "/dynamodb/dashboard" }, { label: "Tables", href: "/dynamodb" }, { label: table }]} />
+      <PageHeader title={table} info={desc && <StatusText status={desc.TableStatus} />} actions={<>
+        <Button onClick={load}>Refresh</Button>
+        <ActionsMenu items={[
+          { label: "Create item", onClick: () => setTab("items") },
+          { label: "Run PartiQL query", onClick: () => setTab("partiql") },
+          { label: "Create index", onClick: () => setTab("indexes") },
+          { label: "Delete table", danger: true, onClick: () => setDel(true) },
+        ]} />
+        <Button variant="primary" onClick={() => setTab("items")}>Explore table items</Button>
+      </>} />
+      {error && <Alert type="error" title={error.name}>{error.message}</Alert>}
+      {!desc && !error && <Spinner />}
+      <Tabs active={tab} onChange={setTab} tabs={[
+        { id: "overview", label: "Overview" }, { id: "indexes", label: "Indexes" }, { id: "items", label: "Explore items" }, { id: "partiql", label: "PartiQL editor" },
+        { id: "backups", label: "Backups" }, { id: "streams", label: "Exports and streams" }, { id: "settings", label: "Additional settings" },
+      ]} />
+      {desc && tab === "overview" && <Overview desc={desc} />}
+      {desc && tab === "indexes" && <Indexes desc={desc} onChange={load} />}
+      {desc && tab === "items" && <Items table={table} desc={desc} />}
       {tab === "partiql" && <PartiQL table={table} />}
-      {tab === "settings" && desc && <Settings desc={desc} onChange={load} />}
+      {desc && tab === "backups" && <Backups desc={desc} />}
+      {desc && tab === "streams" && <Streams desc={desc} onChange={load} />}
+      {desc && tab === "settings" && <Settings desc={desc} onChange={load} />}
+      <ConfirmDelete open={del} onClose={() => setDel(false)} title={`Delete table ${table}`} resource={table} word="confirm" onConfirm={async () => {
+        try { await aws("dynamodb", "DeleteTable", { TableName: table }); toast.success(`Deleting ${table}`); router.push("/dynamodb"); } catch (e) { toast.error(e); }
+      }}>
+        {desc?.DeletionProtectionEnabled ? <Alert type="warning" title="Deletion protection is on">Turn it off under Additional settings first, or the delete will be rejected.</Alert> : <p className="text-sm text-slate-600">All items, indexes and streams of this table are deleted permanently.</p>}
+      </ConfirmDelete>
     </div>
   );
 }
 
 function Overview({ desc }: { desc: any }) {
+  const pk = keyOf(desc, "HASH"), sk = keyOf(desc, "RANGE");
   return (
     <div className="space-y-5">
       <Container title="General information">
-        <KeyValue items={[
-          { label: "Partition key", value: desc.KeySchema?.find((k: any) => k.KeyType === "HASH")?.AttributeName },
-          { label: "Sort key", value: desc.KeySchema?.find((k: any) => k.KeyType === "RANGE")?.AttributeName ?? "-" },
-          { label: "Capacity mode", value: desc.BillingModeSummary?.BillingMode ?? "PROVISIONED" },
-          { label: "Item count", value: desc.ItemCount },
-          { label: "Table size", value: fmtBytes(desc.TableSizeBytes) },
-          { label: "Created", value: fmtDate(desc.CreationDateTime) },
-          { label: "ARN", value: desc.TableArn, copy: desc.TableArn },
-          { label: "Stream", value: desc.StreamSpecification?.StreamEnabled ? desc.StreamSpecification.StreamViewType : "Off" },
-          { label: "Latest stream ARN", value: desc.LatestStreamArn ?? "-" },
+        <KeyValue cols={3} items={[
+          { label: "Partition key", value: `${pk} (${typeOf(desc, pk)})` },
+          { label: "Sort key", value: sk ? `${sk} (${typeOf(desc, sk)})` : "-" },
+          { label: "Capacity mode", value: modeOf(desc) === "PAY_PER_REQUEST" ? "On-demand" : "Provisioned" },
+          { label: "Table status", value: <StatusText status={desc.TableStatus} /> },
+          { label: "Table class", value: desc.TableClassSummary?.TableClass === "STANDARD_INFREQUENT_ACCESS" ? "DynamoDB Standard-IA" : "DynamoDB Standard" },
+          { label: "Deletion protection", value: desc.DeletionProtectionEnabled ? "On" : "Off" },
+          { label: "Point-in-time recovery", value: <PitrStatus table={desc.TableName} /> },
+          { label: "Encryption", value: desc.SSEDescription?.SSEType === "KMS" ? `KMS (${desc.SSEDescription.KMSMasterKeyArn?.split("/").pop() ?? "aws/dynamodb"})` : "Owned by Amazon DynamoDB" },
+          { label: "Amazon Resource Name (ARN)", value: desc.TableArn, copy: desc.TableArn },
         ]} />
       </Container>
-      <Container title="Raw description"><JsonView value={desc} /></Container>
-    </div>
-  );
-}
-
-function Items({ table, desc }: { table: string; desc: any }) {
-  const aws = useAws();
-  const toast = useToast();
-  const pk = desc.KeySchema.find((k: any) => k.KeyType === "HASH").AttributeName;
-  const sk = desc.KeySchema.find((k: any) => k.KeyType === "RANGE")?.AttributeName;
-  const indexes = [{ value: "", label: `Table - ${table}` }, ...[...(desc.GlobalSecondaryIndexes ?? []), ...(desc.LocalSecondaryIndexes ?? [])].map((i: any) => ({ value: i.IndexName, label: `Index - ${i.IndexName}` }))];
-  const [mode, setMode] = useState<"scan" | "query">("scan");
-  const [index, setIndex] = useState("");
-  const [pkVal, setPkVal] = useState("");
-  const [skOp, setSkOp] = useState("=");
-  const [skVal, setSkVal] = useState("");
-  const [filter, setFilter] = useState("");
-  const [limit, setLimit] = useState("50");
-  const [items, setItems] = useState<any[]>();
-  const [lek, setLek] = useState<any>(null);
-  const [stack, setStack] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<any>();
-  const [sel, setSel] = useState<string[]>([]);
-  const [editing, setEditing] = useState<{ item: any; isNew: boolean } | null>(null);
-  const [del, setDel] = useState(false);
-  const [consumed, setConsumed] = useState<string>("");
-
-  const idxDesc = [...(desc.GlobalSecondaryIndexes ?? []), ...(desc.LocalSecondaryIndexes ?? [])].find((i: any) => i.IndexName === index);
-  const qpk = idxDesc ? idxDesc.KeySchema.find((k: any) => k.KeyType === "HASH").AttributeName : pk;
-  const qsk = idxDesc ? idxDesc.KeySchema.find((k: any) => k.KeyType === "RANGE")?.AttributeName : sk;
-  const typeOf = (a: string) => desc.AttributeDefinitions.find((d: any) => d.AttributeName === a)?.AttributeType ?? "S";
-  const val = (a: string, v: string) => (typeOf(a) === "N" ? { N: v } : { S: v });
-
-  const run = useCallback(async (start?: any) => {
-    setLoading(true);
-    try {
-      const base: any = { TableName: table, Limit: +limit || undefined, ExclusiveStartKey: start ?? undefined, IndexName: index || undefined, ReturnConsumedCapacity: "TOTAL" };
-      let d;
-      const names: Record<string, string> = {};
-      const values: Record<string, any> = {};
-      if (mode === "query") {
-        names["#pk"] = qpk; values[":pk"] = val(qpk, pkVal);
-        let cond = "#pk = :pk";
-        if (qsk && skVal) {
-          names["#sk"] = qsk; values[":sk"] = val(qsk, skVal);
-          cond += skOp === "begins_with" ? " AND begins_with(#sk, :sk)" : ` AND #sk ${skOp} :sk`;
-        }
-        d = await aws("dynamodb", "Query", { ...base, KeyConditionExpression: cond, ExpressionAttributeNames: names, ExpressionAttributeValues: values, ...(filter ? { FilterExpression: filter } : {}) });
-      } else {
-        d = await aws("dynamodb", "Scan", { ...base, ...(filter ? { FilterExpression: filter } : {}) });
-      }
-      setItems((d.Items ?? []).map((i: any) => ({ raw: i, plain: unmarshall(i) })));
-      setLek(d.LastEvaluatedKey ?? null);
-      setConsumed(`${d.Count} returned · ${d.ScannedCount} scanned${d.ConsumedCapacity?.CapacityUnits != null ? ` · ${d.ConsumedCapacity.CapacityUnits} RCU` : ""}`);
-      setError(null);
-      setSel([]);
-    } catch (e) { setError(e); } finally { setLoading(false); }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aws, table, mode, index, pkVal, skOp, skVal, filter, limit]);
-  useEffect(() => { run(); /* initial scan */ // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const keyFor = (plain: any) => JSON.stringify(sk ? [plain[pk], plain[sk]] : [plain[pk]]);
-  const columns = useMemo(() => {
-    const attrs = new Set<string>([pk, ...(sk ? [sk] : [])]);
-    (items ?? []).forEach((i) => Object.keys(i.plain).forEach((k) => attrs.add(k)));
-    return Array.from(attrs).slice(0, 14).map((a) => ({
-      key: a,
-      header: a,
-      render: (r: any) => {
-        const v = r.plain[a];
-        const text = v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-        return a === pk ? <button className="text-[#0972d3] hover:underline" onClick={(e) => { e.stopPropagation(); setEditing({ item: r.raw, isNew: false }); }}>{text}</button> : <span className="font-mono text-xs">{text}</span>;
-      },
-      sortValue: (r: any) => r.plain[a],
-    }));
-  }, [items, pk, sk]);
-
-  return (
-    <div className="space-y-4">
-      <Container title="Scan or query items">
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-4">
-            <label className="flex items-center gap-1.5 text-sm"><input type="radio" checked={mode === "scan"} onChange={() => setMode("scan")} /> Scan</label>
-            <label className="flex items-center gap-1.5 text-sm"><input type="radio" checked={mode === "query"} onChange={() => setMode("query")} /> Query</label>
-            <Select className="!w-72" value={index} onChange={(e) => setIndex(e.target.value)} options={indexes} />
-          </div>
-          {mode === "query" && (
-            <div className="grid gap-3 md:grid-cols-3">
-              <Field label={`${qpk} (partition key)`}><Input value={pkVal} onChange={(e) => setPkVal(e.target.value)} placeholder="Enter partition key value" /></Field>
-              {qsk && <>
-                <Field label={`${qsk} (sort key)`}><Select value={skOp} onChange={(e) => setSkOp(e.target.value)} options={["=", "<", "<=", ">", ">=", "begins_with"]} /></Field>
-                <Field label="Value"><Input value={skVal} onChange={(e) => setSkVal(e.target.value)} placeholder="optional" /></Field>
-              </>}
-            </div>
-          )}
-          <div className="grid gap-3 md:grid-cols-[1fr_140px]">
-            <Field label="Filter expression (optional)" hint="Uses raw attribute names, e.g. attribute_exists(email)"><Input value={filter} onChange={(e) => setFilter(e.target.value)} /></Field>
-            <Field label="Page size"><Input type="number" value={limit} onChange={(e) => setLimit(e.target.value)} /></Field>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="primary" loading={loading} disabled={mode === "query" && !pkVal} onClick={() => { setStack([]); run(); }}>Run</Button>
-            <Button variant="link" onClick={() => { setPkVal(""); setSkVal(""); setFilter(""); }}>Reset</Button>
-          </div>
-        </div>
+      <Container title="Items summary" description="DynamoDB updates the following information approximately every six hours.">
+        <KeyValue cols={3} items={[
+          { label: "Item count", value: desc.ItemCount ?? 0 },
+          { label: "Table size", value: fmtBytes(desc.TableSizeBytes) },
+          { label: "Average item size", value: desc.ItemCount ? fmtBytes(Math.round(desc.TableSizeBytes / desc.ItemCount)) : "-" },
+        ]} />
       </Container>
-      {consumed && <div className="text-xs text-slate-500">{consumed}</div>}
-      <DataTable
-        title="Items returned"
-        rows={items}
-        loading={loading}
-        error={error}
-        rowKey={(r) => keyFor(r.plain)}
-        selectable="multi"
-        selected={sel}
-        onSelect={setSel}
-        pageSize={100}
-        actions={
-          <>
-            <Button disabled={!stack.length} onClick={() => { const prev = stack.slice(0, -1); setStack(prev); run(prev[prev.length - 1]); }}>Previous page</Button>
-            <Button disabled={!lek} onClick={() => { setStack([...stack, lek]); run(lek); }}>Next page</Button>
-            <Button disabled={sel.length !== 1} onClick={() => { const it = items!.find((i) => keyFor(i.plain) === sel[0]); setEditing({ item: it.raw, isNew: true }); }}>Duplicate</Button>
-            <Button disabled={!sel.length} onClick={() => setDel(true)}>Delete items</Button>
-            <Button variant="primary" onClick={() => setEditing({ item: marshall({ [pk]: "", ...(sk ? { [sk]: "" } : {}) }), isNew: true })}>Create item</Button>
-          </>
-        }
-        columns={columns}
-      />
-      {editing && <ItemEditor table={table} item={editing.item} isNew={editing.isNew} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); run(stack[stack.length - 1]); }} />}
-      <ConfirmDelete open={del} onClose={() => setDel(false)} title="Delete items" resource={`${sel.length} item(s)`} onConfirm={async () => {
-        const keys = sel.map((s) => { const arr = JSON.parse(s); const plain: any = { [pk]: arr[0] }; if (sk) plain[sk] = arr[1]; return marshall(plain); });
-        try {
-          for (let i = 0; i < keys.length; i += 25) await aws("dynamodb", "BatchWriteItem", { RequestItems: { [table]: keys.slice(i, i + 25).map((Key) => ({ DeleteRequest: { Key } })) } });
-          toast.success(`Deleted ${keys.length} item(s)`); run(stack[stack.length - 1]);
-        } catch (e) { toast.error(e); }
-      }} />
+      <Container title="Table capacity metrics">
+        <KeyValue cols={3} items={[
+          { label: "Read capacity", value: modeOf(desc) === "PAY_PER_REQUEST" ? "On-demand" : `${desc.ProvisionedThroughput?.ReadCapacityUnits} RCU` },
+          { label: "Write capacity", value: modeOf(desc) === "PAY_PER_REQUEST" ? "On-demand" : `${desc.ProvisionedThroughput?.WriteCapacityUnits} WCU` },
+          { label: "Created", value: fmtDate(desc.CreationDateTime) },
+        ]} />
+      </Container>
+      <details className="rounded-xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer text-sm font-bold">Raw DescribeTable output</summary><div className="mt-3"><JsonView value={desc} /></div></details>
     </div>
   );
 }
 
-function ItemEditor({ table, item, isNew, onClose, onSaved }: { table: string; item: any; isNew: boolean; onClose: () => void; onSaved: () => void }) {
+function PitrStatus({ table }: { table: string }) {
   const aws = useAws();
-  const toast = useToast();
-  const [ddbJson, setDdbJson] = useState(false);
-  const [text, setText] = useState(JSON.stringify(unmarshall(item), null, 2));
-  const [busy, setBusy] = useState(false);
-  const switchMode = (v: boolean) => {
-    const p = tryJson(text);
-    if (p.ok) setText(JSON.stringify(v ? marshall(p.value) : unmarshall(p.value), null, 2));
-    setDdbJson(v);
-  };
-  const parsed = tryJson(text);
-  return (
-    <Modal open onClose={onClose} title={isNew ? "Create item" : "Edit item"} size="lg" footer={<><Button variant="link" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!parsed.ok} onClick={async () => {
-      setBusy(true);
-      try {
-        const v = (parsed as any).value;
-        await aws("dynamodb", "PutItem", { TableName: table, Item: ddbJson ? v : marshall(v) });
-        toast.success(isNew ? "Item created" : "Item saved");
-        onSaved();
-      } catch (e) { toast.error(e); } finally { setBusy(false); }
-    }}>{isNew ? "Create item" : "Save changes"}</Button></>}>
-      <Toggle checked={ddbJson} onChange={switchMode} label="View DynamoDB JSON" />
-      <Textarea value={text} onChange={(e) => setText(e.target.value)} className="min-h-[360px]" />
-      {!parsed.ok && <p className="text-xs text-red-600">{parsed.error}</p>}
-      {!ddbJson && <p className="text-xs text-slate-500">Plain JSON: strings → S, numbers → N, booleans → BOOL, null → NULL, arrays → L, objects → M. Use DynamoDB JSON for sets and binary.</p>}
-    </Modal>
-  );
+  const [s, setS] = useState("…");
+  useEffect(() => { aws("dynamodb", "DescribeContinuousBackups", { TableName: table }).then((d) => setS(d.ContinuousBackupsDescription?.PointInTimeRecoveryDescription?.PointInTimeRecoveryStatus === "ENABLED" ? "On" : "Off")).catch(() => setS("-")); }, [aws, table]);
+  return <>{s}</>;
 }
 
 function Indexes({ desc, onChange }: { desc: any; onChange: () => void }) {
@@ -271,23 +172,93 @@ function Indexes({ desc, onChange }: { desc: any; onChange: () => void }) {
   );
 }
 
-function PartiQL({ table }: { table: string }) {
+
+function Backups({ desc }: { desc: any }) {
   const aws = useAws();
-  const [stmt, setStmt] = useState(`SELECT * FROM "${table}"`);
-  const [out, setOut] = useState<any>(null);
-  const [err, setErr] = useState<any>(null);
-  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const [pitr, setPitr] = useState<any>();
+  const [backups, setBackups] = useState<any[]>();
+  const [unsupported, setUnsupported] = useState(false);
+  const [name, setName] = useState("");
+  const [open, setOpen] = useState(false);
+  const load = useCallback(() => {
+    aws("dynamodb", "DescribeContinuousBackups", { TableName: desc.TableName }).then((d) => setPitr(d.ContinuousBackupsDescription)).catch(() => setPitr(null));
+    aws("dynamodb", "ListBackups", { TableName: desc.TableName }).then((d) => setBackups(d.BackupSummaries ?? [])).catch((e) => { setBackups([]); if (/UnknownOperation|NotImplemented/.test(e.name)) setUnsupported(true); });
+  }, [aws, desc.TableName]);
+  useEffect(() => { load(); }, [load]);
+  const p = pitr?.PointInTimeRecoveryDescription;
+  const on = p?.PointInTimeRecoveryStatus === "ENABLED";
   return (
-    <div className="space-y-4">
-      <Container title="PartiQL editor" actions={<Button variant="primary" loading={busy} onClick={async () => {
-        setBusy(true);
-        try { const d = await aws("dynamodb", "ExecuteStatement", { Statement: stmt }); setOut((d.Items ?? []).map(unmarshall)); setErr(null); } catch (e) { setErr(e); setOut(null); } finally { setBusy(false); }
-      }}>Run</Button>}>
-        <Textarea value={stmt} onChange={(e) => setStmt(e.target.value)} />
-        <p className="mt-1 text-xs text-slate-500">{`Examples: INSERT INTO "${table}" VALUE {'pk':'a1','name':'x'} · UPDATE "${table}" SET name='y' WHERE pk='a1' · DELETE FROM "${table}" WHERE pk='a1'`}</p>
+    <div className="space-y-5">
+      <Container title="Point-in-time recovery (PITR)" actions={<Button onClick={async () => {
+        try { await aws("dynamodb", "UpdateContinuousBackups", { TableName: desc.TableName, PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: !on } }); toast.success(`Point-in-time recovery ${on ? "turned off" : "turned on"}`); load(); } catch (e) { toast.error(e); }
+      }}>{on ? "Turn off" : "Turn on"}</Button>}>
+        <KeyValue cols={3} items={[{ label: "Status", value: on ? "On" : "Off" }, { label: "Earliest restore time", value: fmtDate(p?.EarliestRestorableDateTime) }, { label: "Latest restore time", value: fmtDate(p?.LatestRestorableDateTime) }]} />
       </Container>
-      {err && <Alert type="error" title={err.name}>{err.message}</Alert>}
-      {out && <Container title={`Results (${out.length})`}><JsonView value={out} /></Container>}
+      {unsupported && <Alert type="info" title="On-demand backups need LocalStack Pro">LocalStack Community answers CreateBackup and ListBackups with UnknownOperation.</Alert>}
+      <DataTable title="Backups" rows={backups} rowKey={(b) => b.BackupArn} selectable="none" onRefresh={load}
+        actions={<Button variant="primary" disabled={unsupported} onClick={() => { setName(`${desc.TableName}-${new Date().toISOString().slice(0, 10)}`); setOpen(true); }}>Create backup</Button>}
+        columns={[{ key: "BackupName", header: "Name" }, { key: "BackupStatus", header: "Status", render: (b) => <StatusText status={b.BackupStatus} /> }, { key: "BackupCreationDateTime", header: "Created", render: (b) => fmtDate(b.BackupCreationDateTime) }, { key: "BackupSizeBytes", header: "Size", render: (b) => fmtBytes(b.BackupSizeBytes) }, { key: "BackupType", header: "Type" }]} />
+      <Modal open={open} onClose={() => setOpen(false)} title="Create on-demand backup" footer={<><Button variant="link" onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={!name} onClick={async () => { try { await aws("dynamodb", "CreateBackup", { TableName: desc.TableName, BackupName: name }); toast.success("Backup created"); setOpen(false); load(); } catch (e) { toast.error(e); } }}>Create backup</Button></>}>
+        <Field label="Backup name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      </Modal>
+    </div>
+  );
+}
+
+function Streams({ desc, onChange }: { desc: any; onChange: () => void }) {
+  const aws = useAws();
+  const toast = useToast();
+  const on = !!desc.StreamSpecification?.StreamEnabled;
+  const [edit, setEdit] = useState(false);
+  const [view, setView] = useState(desc.StreamSpecification?.StreamViewType ?? "NEW_AND_OLD_IMAGES");
+  const [triggers, setTriggers] = useState<any[]>();
+  const [fns, setFns] = useState<any[]>([]);
+  const [add, setAdd] = useState(false);
+  const [f, setF] = useState({ fn: "", batch: "100", pos: "LATEST" });
+  const loadTriggers = useCallback(() => {
+    if (!desc.LatestStreamArn) { setTriggers([]); return; }
+    aws("lambda", "ListEventSourceMappings", { EventSourceArn: desc.LatestStreamArn }).then((d) => setTriggers(d.EventSourceMappings ?? [])).catch(() => setTriggers([]));
+  }, [aws, desc.LatestStreamArn]);
+  useEffect(() => { loadTriggers(); }, [loadTriggers]);
+  useEffect(() => { if (add) aws("lambda", "ListFunctions", {}).then((d) => setFns(d.Functions ?? [])).catch(() => {}); }, [add, aws]);
+  return (
+    <div className="space-y-5">
+      <Container title="DynamoDB stream details" description="Capture item-level changes in your table, and push the changes to a DynamoDB stream." actions={on
+        ? <Button onClick={async () => { try { await aws("dynamodb", "UpdateTable", { TableName: desc.TableName, StreamSpecification: { StreamEnabled: false } }); toast.success("Stream turned off"); onChange(); } catch (e) { toast.error(e); } }}>Turn off</Button>
+        : <Button onClick={() => setEdit(true)}>Turn on</Button>}>
+        <KeyValue cols={2} items={[{ label: "Stream status", value: on ? "On" : "Off" }, { label: "View type", value: on ? desc.StreamSpecification.StreamViewType : "-" }, { label: "Latest stream ARN", value: desc.LatestStreamArn ?? "-", copy: desc.LatestStreamArn }, { label: "Stream label", value: desc.LatestStreamLabel ?? "-" }]} />
+      </Container>
+      {on && (
+        <DataTable title="Trigger" description="Lambda functions that receive this stream's change records." rows={triggers} rowKey={(t) => t.UUID} selectable="none" onRefresh={loadTriggers}
+          actions={<Button variant="primary" onClick={() => setAdd(true)}>Create trigger</Button>}
+          columns={[
+            { key: "FunctionArn", header: "Function", render: (t) => { const n = t.FunctionArn.split(":function:")[1]; return <Link className="text-[#0972d3] underline" href={`/lambda/${encodeURIComponent(n)}`}>{n}</Link>; } },
+            { key: "State", header: "State", render: (t) => <StatusText status={t.State} /> },
+            { key: "BatchSize", header: "Batch size" },
+            { key: "StartingPosition", header: "Starting position" },
+            { key: "x", header: "", render: (t) => <Button variant="link" onClick={async () => { try { await aws("lambda", "DeleteEventSourceMapping", { UUID: t.UUID }); loadTriggers(); } catch (e) { toast.error(e); } }}>Delete</Button> },
+          ]} />
+      )}
+      <Modal open={edit} onClose={() => setEdit(false)} title="Turn on DynamoDB stream" footer={<><Button variant="link" onClick={() => setEdit(false)}>Cancel</Button><Button variant="primary" onClick={async () => {
+        try { await aws("dynamodb", "UpdateTable", { TableName: desc.TableName, StreamSpecification: { StreamEnabled: true, StreamViewType: view } }); toast.success("Stream turned on"); setEdit(false); onChange(); } catch (e) { toast.error(e); }
+      }}>Turn on stream</Button></>}>
+        <RadioGroup value={view} onChange={setView} items={[
+          { value: "KEYS_ONLY", label: "Key attributes only", description: "Only the key attributes of the modified item." },
+          { value: "NEW_IMAGE", label: "New image", description: "The entire item as it appears after it was modified." },
+          { value: "OLD_IMAGE", label: "Old image", description: "The entire item as it appeared before it was modified." },
+          { value: "NEW_AND_OLD_IMAGES", label: "New and old images", description: "Both the new and the old images of the item." },
+        ]} />
+      </Modal>
+      <Modal open={add} onClose={() => setAdd(false)} title="Create a trigger" footer={<><Button variant="link" onClick={() => setAdd(false)}>Cancel</Button><Button variant="primary" disabled={!f.fn} onClick={async () => {
+        try { await aws("lambda", "CreateEventSourceMapping", { FunctionName: f.fn, EventSourceArn: desc.LatestStreamArn, BatchSize: +f.batch, StartingPosition: f.pos }); toast.success("Trigger created"); setAdd(false); loadTriggers(); } catch (e) { toast.error(e); }
+      }}>Create trigger</Button></>}>
+        <Field label="Lambda function"><Select value={f.fn} onChange={(e) => setF({ ...f, fn: e.target.value })} options={[{ value: "", label: fns.length ? "Choose a function" : "No functions" }, ...fns.map((x) => x.FunctionName)]} /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Batch size"><Input type="number" value={f.batch} onChange={(e) => setF({ ...f, batch: e.target.value })} /></Field>
+          <Field label="Starting position"><Select value={f.pos} onChange={(e) => setF({ ...f, pos: e.target.value })} options={["LATEST", "TRIM_HORIZON"]} /></Field>
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -296,38 +267,64 @@ function Settings({ desc, onChange }: { desc: any; onChange: () => void }) {
   const aws = useAws();
   const toast = useToast();
   const [ttl, setTtl] = useState<any>(null);
-  const [ttlAttr, setTtlAttr] = useState("ttl");
-  useEffect(() => { aws("dynamodb", "DescribeTimeToLive", { TableName: desc.TableName }).then((d) => { setTtl(d.TimeToLiveDescription); if (d.TimeToLiveDescription?.AttributeName) setTtlAttr(d.TimeToLiveDescription.AttributeName); }).catch(() => {}); }, [aws, desc.TableName]);
+  const [ttlEdit, setTtlEdit] = useState(false);
+  const [ttlAttr, setTtlAttr] = useState("expiresAt");
+  const [cap, setCap] = useState(false);
+  const [capF, setCapF] = useState({ mode: modeOf(desc), rcu: String(desc.ProvisionedThroughput?.ReadCapacityUnits || 5), wcu: String(desc.ProvisionedThroughput?.WriteCapacityUnits || 5) });
+  const [tags, setTags] = useState<{ Key: string; Value: string }[]>();
+  const [tagEdit, setTagEdit] = useState(false);
+  const [tagDraft, setTagDraft] = useState<{ Key: string; Value: string }[]>([]);
+  const loadTtl = useCallback(() => aws("dynamodb", "DescribeTimeToLive", { TableName: desc.TableName }).then((d) => { setTtl(d.TimeToLiveDescription); if (d.TimeToLiveDescription?.AttributeName) setTtlAttr(d.TimeToLiveDescription.AttributeName); }).catch(() => {}), [aws, desc.TableName]);
+  const loadTags = useCallback(() => aws("dynamodb", "ListTagsOfResource", { ResourceArn: desc.TableArn }).then((d) => setTags(d.Tags ?? [])).catch(() => setTags([])), [aws, desc.TableArn]);
+  useEffect(() => { loadTtl(); loadTags(); }, [loadTtl, loadTags]);
   const ttlOn = ttl?.TimeToLiveStatus === "ENABLED";
-  const streamOn = !!desc.StreamSpecification?.StreamEnabled;
   return (
     <div className="space-y-5">
-      <Container title="Time to Live (TTL)">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="TTL attribute name"><Input value={ttlAttr} onChange={(e) => setTtlAttr(e.target.value)} disabled={ttlOn} /></Field>
-          <Button onClick={async () => {
-            try { await aws("dynamodb", "UpdateTimeToLive", { TableName: desc.TableName, TimeToLiveSpecification: { AttributeName: ttlAttr, Enabled: !ttlOn } }); toast.success(`TTL ${ttlOn ? "disabled" : "enabled"}`); const d = await aws("dynamodb", "DescribeTimeToLive", { TableName: desc.TableName }); setTtl(d.TimeToLiveDescription); } catch (e) { toast.error(e); }
-          }}>{ttlOn ? "Turn off TTL" : "Turn on TTL"}</Button>
-          <span className="text-sm text-slate-600">Status: <b>{ttl?.TimeToLiveStatus ?? "DISABLED"}</b></span>
-        </div>
+      <Container title="Read/write capacity" actions={<Button onClick={() => setCap(true)}>Edit</Button>}>
+        <KeyValue cols={3} items={[{ label: "Capacity mode", value: modeOf(desc) === "PAY_PER_REQUEST" ? "On-demand" : "Provisioned" }, { label: "Read capacity units", value: modeOf(desc) === "PROVISIONED" ? desc.ProvisionedThroughput.ReadCapacityUnits : "-" }, { label: "Write capacity units", value: modeOf(desc) === "PROVISIONED" ? desc.ProvisionedThroughput.WriteCapacityUnits : "-" }]} />
       </Container>
-      <Container title="DynamoDB stream">
-        <div className="flex items-center gap-3">
-          <span className="text-sm">Status: <b>{streamOn ? `On (${desc.StreamSpecification.StreamViewType})` : "Off"}</b></span>
-          <Button onClick={async () => {
-            try { await aws("dynamodb", "UpdateTable", { TableName: desc.TableName, StreamSpecification: streamOn ? { StreamEnabled: false } : { StreamEnabled: true, StreamViewType: "NEW_AND_OLD_IMAGES" } }); toast.success("Stream updated"); onChange(); } catch (e) { toast.error(e); }
-          }}>{streamOn ? "Turn off" : "Turn on (new and old images)"}</Button>
-        </div>
+      <Container title="Time to Live (TTL)" actions={ttlOn
+        ? <Button onClick={async () => { try { await aws("dynamodb", "UpdateTimeToLive", { TableName: desc.TableName, TimeToLiveSpecification: { AttributeName: ttlAttr, Enabled: false } }); toast.success("TTL turned off"); loadTtl(); } catch (e) { toast.error(e); } }}>Turn off</Button>
+        : <Button onClick={() => setTtlEdit(true)}>Turn on</Button>}>
+        <KeyValue cols={2} items={[{ label: "TTL status", value: ttl?.TimeToLiveStatus === "ENABLED" ? "On" : "Off" }, { label: "TTL attribute name", value: ttlOn ? ttl.AttributeName : "-" }]} />
       </Container>
-      <Container title="Capacity mode">
-        <div className="flex items-center gap-3">
-          <span className="text-sm">Current: <b>{desc.BillingModeSummary?.BillingMode ?? "PROVISIONED"}</b></span>
-          <Button onClick={async () => {
-            const toOnDemand = desc.BillingModeSummary?.BillingMode !== "PAY_PER_REQUEST";
-            try { await aws("dynamodb", "UpdateTable", { TableName: desc.TableName, BillingMode: toOnDemand ? "PAY_PER_REQUEST" : "PROVISIONED", ...(toOnDemand ? {} : { ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 } }) }); toast.success("Capacity mode updated"); onChange(); } catch (e) { toast.error(e); }
-          }}>Switch to {desc.BillingModeSummary?.BillingMode === "PAY_PER_REQUEST" ? "provisioned" : "on-demand"}</Button>
-        </div>
+      <Container title="Deletion protection" actions={<Button onClick={async () => {
+        try { await aws("dynamodb", "UpdateTable", { TableName: desc.TableName, DeletionProtectionEnabled: !desc.DeletionProtectionEnabled }); toast.success(`Deletion protection ${desc.DeletionProtectionEnabled ? "turned off" : "turned on"}`); onChange(); } catch (e) { toast.error(e); }
+      }}>{desc.DeletionProtectionEnabled ? "Turn off" : "Turn on"}</Button>}>
+        <p className="text-sm">{desc.DeletionProtectionEnabled ? <Badge tone="green">On</Badge> : <Badge>Off</Badge>} <span className="ml-2 text-slate-600">When on, the table can&apos;t be deleted.</span></p>
       </Container>
+      <Container title="Encryption">
+        <KeyValue cols={2} items={[{ label: "Key management", value: desc.SSEDescription?.SSEType === "KMS" ? "AWS KMS key" : "Owned by Amazon DynamoDB" }, { label: "Key ARN", value: desc.SSEDescription?.KMSMasterKeyArn ?? "-" }]} />
+      </Container>
+      <DataTable title={`Tags (${tags?.length ?? 0})`} rows={tags} rowKey={(t) => t.Key} selectable="none" actions={<Button onClick={() => { setTagDraft(tags ?? []); setTagEdit(true); }}>Manage tags</Button>}
+        columns={[{ key: "Key", header: "Key" }, { key: "Value", header: "Value" }]} />
+      <Modal open={cap} onClose={() => setCap(false)} title="Edit read/write capacity" footer={<><Button variant="link" onClick={() => setCap(false)}>Cancel</Button><Button variant="primary" onClick={async () => {
+        try {
+          const prov = { ReadCapacityUnits: +capF.rcu, WriteCapacityUnits: +capF.wcu };
+          await aws("dynamodb", "UpdateTable", { TableName: desc.TableName, BillingMode: capF.mode, ...(capF.mode === "PROVISIONED" ? { ProvisionedThroughput: prov, ...(modeOf(desc) === "PAY_PER_REQUEST" && desc.GlobalSecondaryIndexes?.length ? { GlobalSecondaryIndexUpdates: desc.GlobalSecondaryIndexes.map((g: any) => ({ Update: { IndexName: g.IndexName, ProvisionedThroughput: prov } })) } : {}) } : {}) });
+          toast.success("Capacity updated"); setCap(false); onChange();
+        } catch (e) { toast.error(e); }
+      }}>Save changes</Button></>}>
+        <RadioGroup value={capF.mode} onChange={(m) => setCapF({ ...capF, mode: m })} items={[{ value: "PAY_PER_REQUEST", label: "On-demand" }, { value: "PROVISIONED", label: "Provisioned" }]} />
+        {capF.mode === "PROVISIONED" && <div className="grid grid-cols-2 gap-3"><Field label="Read capacity units"><Input type="number" value={capF.rcu} onChange={(e) => setCapF({ ...capF, rcu: e.target.value })} /></Field><Field label="Write capacity units"><Input type="number" value={capF.wcu} onChange={(e) => setCapF({ ...capF, wcu: e.target.value })} /></Field></div>}
+      </Modal>
+      <Modal open={ttlEdit} onClose={() => setTtlEdit(false)} title="Turn on Time to Live (TTL)" footer={<><Button variant="link" onClick={() => setTtlEdit(false)}>Cancel</Button><Button variant="primary" disabled={!ttlAttr} onClick={async () => {
+        try { await aws("dynamodb", "UpdateTimeToLive", { TableName: desc.TableName, TimeToLiveSpecification: { AttributeName: ttlAttr, Enabled: true } }); toast.success("TTL turned on"); setTtlEdit(false); loadTtl(); } catch (e) { toast.error(e); }
+      }}>Turn on TTL</Button></>}>
+        <Field label="TTL attribute name" hint="Items whose value in this attribute (Unix epoch seconds) is in the past are deleted."><Input value={ttlAttr} onChange={(e) => setTtlAttr(e.target.value)} /></Field>
+        <Checkbox checked onChange={() => {}} disabled label="Number type attribute, epoch seconds" />
+      </Modal>
+      <Modal open={tagEdit} onClose={() => setTagEdit(false)} size="lg" title="Manage tags" footer={<><Button variant="link" onClick={() => setTagEdit(false)}>Cancel</Button><Button variant="primary" onClick={async () => {
+        try {
+          const keep = tagDraft.filter((t) => t.Key);
+          const removed = (tags ?? []).map((t) => t.Key).filter((k) => !keep.some((t) => t.Key === k));
+          if (removed.length) await aws("dynamodb", "UntagResource", { ResourceArn: desc.TableArn, TagKeys: removed });
+          if (keep.length) await aws("dynamodb", "TagResource", { ResourceArn: desc.TableArn, Tags: keep });
+          toast.success("Tags saved"); setTagEdit(false); loadTags();
+        } catch (e) { toast.error(e); }
+      }}>Save changes</Button></>}>
+        <TagEditor value={tagDraft} onChange={setTagDraft} />
+      </Modal>
     </div>
   );
 }

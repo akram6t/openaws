@@ -14,8 +14,23 @@ export const SERVICE_NAVS: ServiceNav[] = [
       { title: "Tools", links: [{ label: "S3 API Explorer", href: "/explorer?service=s3" }] },
     ],
   },
-  { title: "Amazon DynamoDB", home: "/dynamodb", prefix: "/dynamodb", sections: [{ links: [{ label: "Tables", href: "/dynamodb" }] }, { title: "Tools", links: [{ label: "DynamoDB API Explorer", href: "/explorer?service=dynamodb" }] }] },
-  { title: "AWS Lambda", home: "/lambda", prefix: "/lambda", sections: [{ links: [{ label: "Functions", href: "/lambda" }] }, { title: "Tools", links: [{ label: "Lambda API Explorer", href: "/explorer?service=lambda" }] }] },
+  {
+    title: "DynamoDB", home: "/dynamodb/dashboard", prefix: "/dynamodb",
+    sections: [
+      { links: [{ label: "Dashboard", href: "/dynamodb/dashboard" }, { label: "Tables", href: "/dynamodb" }, { label: "Explore items", href: "/dynamodb/explore" }, { label: "PartiQL editor", href: "/dynamodb/partiql" }, { label: "Backups", href: "/dynamodb/backups" }] },
+      { title: "DAX & integrations", links: [{ label: "Streams and Lambda triggers", href: "/lambda/event-source-mappings" }] },
+      { title: "Tools", links: [{ label: "DynamoDB API Explorer", href: "/explorer?service=dynamodb" }] },
+    ],
+  },
+  {
+    title: "AWS Lambda", home: "/lambda/dashboard", prefix: "/lambda",
+    sections: [
+      { links: [{ label: "Dashboard", href: "/lambda/dashboard" }, { label: "Functions", href: "/lambda" }] },
+      { title: "Additional resources", links: [{ label: "Event source mappings", href: "/lambda/event-source-mappings" }, { label: "Layers", href: "/lambda/layers" }] },
+      { title: "Related AWS resources", links: [{ label: "Step Functions state machines", href: "/stepfunctions" }, { label: "CloudWatch log groups", href: "/logs" }] },
+      { title: "Tools", links: [{ label: "Lambda API Explorer", href: "/explorer?service=lambda" }] },
+    ],
+  },
   { title: "Amazon SQS", home: "/sqs", prefix: "/sqs", sections: [{ links: [{ label: "Queues", href: "/sqs" }] }] },
   { title: "Amazon SNS", home: "/sns", prefix: "/sns", sections: [{ links: [{ label: "Topics", href: "/sns" }] }] },
   { title: "Identity and Access Management (IAM)", home: "/iam", prefix: "/iam", sections: [{ title: "Access management", links: [{ label: "Users, roles, groups and policies", href: "/iam" }] }] },

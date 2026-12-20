@@ -119,14 +119,23 @@ export class HttpError extends Error {
   }
 }
 
-/** Accepts {"$binary":"<base64>"} or {"$text":"..."} markers in input and converts them to Uint8Array. */
-function reviveBinary(v: any): any {
-  if (Array.isArray(v)) return v.map(reviveBinary);
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+const TIME_KEY = /(Time|Date|Timestamp|Before|After|Time[Ss]tamp)$/;
+
+/**
+ * Accepts {"$binary":"<base64>"} or {"$text":"..."} markers in input and converts them to Uint8Array.
+ * ISO-8601 strings under timestamp-like keys (StartTime, EndTime, Timestamp, ...) become Date objects:
+ * JSON has no date type, and binary protocols such as CloudWatch's CBOR need a real timestamp.
+ */
+function reviveBinary(v: any, key = ""): any {
+  if (Array.isArray(v)) return v.map((x) => reviveBinary(x, key));
   if (v && typeof v === "object") {
     if (typeof v.$binary === "string" && Object.keys(v).length === 1) return Buffer.from(v.$binary, "base64");
     if (typeof v.$text === "string" && Object.keys(v).length === 1) return new TextEncoder().encode(v.$text);
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, reviveBinary(x)]));
+    if (typeof v.$date === "string" && Object.keys(v).length === 1) return new Date(v.$date);
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, reviveBinary(x, k)]));
   }
+  if (typeof v === "string" && TIME_KEY.test(key) && ISO_TIME.test(v)) return new Date(v);
   return v;
 }
 
