@@ -31,7 +31,7 @@ export const SERVICE_NAVS: ServiceNav[] = [
       { title: "Tools", links: [{ label: "Lambda API Explorer", href: "/explorer?service=lambda" }] },
     ],
   },
-  { title: "Amazon SQS", home: "/sqs", prefix: "/sqs", sections: [{ links: [{ label: "Queues", href: "/sqs" }] }] },
+  { title: "Amazon SQS", home: "/sqs", prefix: "/sqs", sections: [{ links: [{ label: "Queues", href: "/sqs" }, { label: "Create queue", href: "/sqs/create" }] }, { title: "Related", links: [{ label: "SNS topics", href: "/sns" }, { label: "Lambda event source mappings", href: "/lambda/event-source-mappings" }] }, { title: "Tools", links: [{ label: "SQS API Explorer", href: "/explorer?service=sqs" }] }] },
   { title: "Amazon SNS", home: "/sns", prefix: "/sns", sections: [{ links: [{ label: "Topics", href: "/sns" }] }] },
   {
     title: "Identity and Access Management (IAM)", home: "/iam", prefix: "/iam",
